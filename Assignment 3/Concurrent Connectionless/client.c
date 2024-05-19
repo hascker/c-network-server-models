@@ -33,6 +33,7 @@ int main() {
     serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5"); // Server IP address
     serverAddress.sin_port = htons(2000); // Server port
 
+
     while (1) {
         printf("\nSelect an option:\n");
         printf("1. Display Catalog\n");
