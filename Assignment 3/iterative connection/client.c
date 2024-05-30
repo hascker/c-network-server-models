@@ -1,39 +1,32 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
 #include <stdbool.h>
+#include <unistd.h> // for close()
+#include <arpa/inet.h>
+#include <sys/socket.h>
 
-#pragma comment(lib, "ws2_32.lib")
+#define MAX_BUFFER_SIZE 4096
 
 // Function prototypes
-void displayCatalog(SOCKET socketFD, int M, int X, int Z, struct sockaddr_in serverAddress, int serverAddressSize);
-void searchForItem(SOCKET socketFD, const char *query, struct sockaddr_in serverAddress, int serverAddressSize);
-void purchaseItem(SOCKET socketFD, const char *title, const char *isbn, int quantity, struct sockaddr_in serverAddress, int serverAddressSize);
-void payForItem(SOCKET socketFD, int orderNo, float amount, struct sockaddr_in serverAddress, int serverAddressSize);
+void displayCatalog(int socketFD, int M, int X, int Z, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
+void searchForItem(int socketFD, const char *query, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
+void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
+void payForItem(int socketFD, int orderNo, float amount, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
 
 int main()
 {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0)
-    {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
-
     // Create a socket
-    SOCKET clientSocketFD = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (clientSocketFD == INVALID_SOCKET)
+    int clientSocketFD = socket(AF_INET, SOCK_DGRAM, 0);
+    if (clientSocketFD < 0)
     {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+        perror("Failed to create socket");
         return 1;
     }
 
     // Set up server address and port
     struct sockaddr_in serverAddress;
+    memset(&serverAddress, 0, sizeof(serverAddress));
     serverAddress.sin_family = AF_INET;
     serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5");
     serverAddress.sin_port = htons(2000);
@@ -93,8 +86,7 @@ int main()
         // Exit option
         case '5':
             printf("Exiting the application.\n");
-            closesocket(clientSocketFD);
-            WSACleanup();
+            close(clientSocketFD);
             return 0;
         // Invalid choice
         default:
@@ -103,23 +95,22 @@ int main()
     }
 
     // Clean up and exit
-    closesocket(clientSocketFD);
-    WSACleanup();
+    close(clientSocketFD);
     return 0;
 }
 
 // Send a request to display the catalog and print the result
-void displayCatalog(SOCKET socketFD, int M, int X, int Z, struct sockaddr_in serverAddress, int serverAddressSize)
+void displayCatalog(int socketFD, int M, int X, int Z, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
 {
     char request[512];
     snprintf(request, sizeof(request), "DisplayCatalog:%d,%d,%d", M, X, Z);
     sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
 
-    char buffer[4096];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, NULL, NULL);
-    if (bytesReceived == SOCKET_ERROR)
+    char buffer[MAX_BUFFER_SIZE];
+    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    if (bytesReceived < 0)
     {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+        perror("Receive failed");
         return;
     }
 
@@ -128,17 +119,17 @@ void displayCatalog(SOCKET socketFD, int M, int X, int Z, struct sockaddr_in ser
 }
 
 // Send a search query to the server and print the result
-void searchForItem(SOCKET socketFD, const char *query, struct sockaddr_in serverAddress, int serverAddressSize)
+void searchForItem(int socketFD, const char *query, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
 {
     char request[512];
     snprintf(request, sizeof(request), "SearchForItem:%s", query);
     sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
 
-    char buffer[4096];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, NULL, NULL);
-    if (bytesReceived == SOCKET_ERROR)
+    char buffer[MAX_BUFFER_SIZE];
+    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    if (bytesReceived < 0)
     {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+        perror("Receive failed");
         return;
     }
 
@@ -147,17 +138,17 @@ void searchForItem(SOCKET socketFD, const char *query, struct sockaddr_in server
 }
 
 // Send a purchase request to the server and print the result
-void purchaseItem(SOCKET socketFD, const char *title, const char *isbn, int quantity, struct sockaddr_in serverAddress, int serverAddressSize)
+void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
 {
     char request[512];
     snprintf(request, sizeof(request), "PurchaseItem:%s,%s,%d", title, isbn, quantity);
     sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
 
-    char buffer[4096];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, NULL, NULL);
-    if (bytesReceived == SOCKET_ERROR)
+    char buffer[MAX_BUFFER_SIZE];
+    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    if (bytesReceived < 0)
     {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+        perror("Receive failed");
         return;
     }
 
@@ -166,17 +157,17 @@ void purchaseItem(SOCKET socketFD, const char *title, const char *isbn, int quan
 }
 
 // Send a payment request to the server and print the result
-void payForItem(SOCKET socketFD, int orderNo, float amount, struct sockaddr_in serverAddress, int serverAddressSize)
+void payForItem(int socketFD, int orderNo, float amount, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
 {
     char request[512];
     snprintf(request, sizeof(request), "PayForItem:%d,%f", orderNo, amount);
     sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
 
-    char buffer[4096];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, NULL, NULL);
-    if (bytesReceived == SOCKET_ERROR)
+    char buffer[MAX_BUFFER_SIZE];
+    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    if (bytesReceived < 0)
     {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+        perror("Receive failed");
         return;
     }
 
