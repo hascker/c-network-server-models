@@ -1,29 +1,19 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
-
-#pragma comment(lib, "ws2_32.lib")
+#include <unistd.h>
+#include <arpa/inet.h>
 
 #define BUFFER_SIZE 4096
 
-void sendRequest(SOCKET sockfd, char *request);
-void receiveResponse(SOCKET sockfd);
+void sendRequest(int sockfd, char *request);
+void receiveResponse(int sockfd);
 
 int main() {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0) {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
-
     // Create a socket
-    SOCKET sockfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (sockfd == INVALID_SOCKET) {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+    int sockfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (sockfd == -1) {
+        perror("Failed to create socket");
         return 1;
     }
 
@@ -34,10 +24,9 @@ int main() {
     serverAddress.sin_port = htons(2000); // Server port
 
     // Connect to the server
-    if (connect(sockfd, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) == SOCKET_ERROR) {
-        printf("Connect failed: %ld\n", WSAGetLastError());
-        closesocket(sockfd);
-        WSACleanup();
+    if (connect(sockfd, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) == -1) {
+        perror("Connect failed");
+        close(sockfd);
         return 1;
     }
 
@@ -98,8 +87,7 @@ int main() {
                 break;
             }
             case 5:
-                closesocket(sockfd);
-                WSACleanup();
+                close(sockfd);
                 return 0;
             default:
                 printf("Invalid choice. Please try again.\n");
@@ -111,25 +99,24 @@ int main() {
     }
 
     // Cleanup
-    closesocket(sockfd);
-    WSACleanup();
+    close(sockfd);
     return 0;
 }
 
-void sendRequest(SOCKET sockfd, char *request) {
+void sendRequest(int sockfd, char *request) {
     int bytesSent = send(sockfd, request, strlen(request), 0);
-    if (bytesSent == SOCKET_ERROR) {
-        printf("send failed: %ld\n", WSAGetLastError());
+    if (bytesSent == -1) {
+        perror("send failed");
     } else {
         printf("Request sent: %s\n", request);
     }
 }
 
-void receiveResponse(SOCKET sockfd) {
+void receiveResponse(int sockfd) {
     char buffer[BUFFER_SIZE];
     int bytesReceived = recv(sockfd, buffer, BUFFER_SIZE - 1, 0);
-    if (bytesReceived == SOCKET_ERROR) {
-        printf("recv failed: %ld\n", WSAGetLastError());
+    if (bytesReceived == -1) {
+        perror("recv failed");
     } else {
         buffer[bytesReceived] = '\0'; // Null-terminate the received data
         printf("Response received:\n%s\n", buffer);

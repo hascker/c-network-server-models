@@ -1,12 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <ctype.h>
-#include <pthread.h>
-
-#pragma comment(lib, "ws2_32.lib")
 
 #define MAX_BOOKS 100
 #define BUFFER_SIZE 4096
@@ -22,33 +21,24 @@ Order orders[MAX_BOOKS];
 int orderCount = 0;
 
 typedef struct {
-    SOCKET sockfd;
+    int sockfd;
     struct sockaddr_in clientAddress;
     char buffer[BUFFER_SIZE];
 } ClientRequest;
 
 // Function declarations
-void displayCatalog(int M, int X, int Z, SOCKET sockfd, struct sockaddr_in *clientAddress);
+void displayCatalog(int M, int X, int Z, int sockfd, struct sockaddr_in *clientAddress);
 char* searchBook(const char *string);
 char* orderBook(const char *title, const char *isbn, int n);
 char* payForBook(int orderno, float amount);
 void* handleClientRequest(void *arg);
-void sendResponse(SOCKET sockfd, struct sockaddr_in *clientAddress, char *response);
+void sendResponse(int sockfd, struct sockaddr_in *clientAddress, char *response);
 
 int main() {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0) {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
-
     // Create a socket
-    SOCKET sockfd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sockfd == INVALID_SOCKET) {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+    int sockfd = socket(AF_INET, SOCK_DGRAM, 0);
+    if (sockfd == -1) {
+        perror("Failed to create socket");
         return 1;
     }
 
@@ -59,11 +49,9 @@ int main() {
     serverAddress.sin_port = htons(2000);
 
     // Bind the socket
-    result = bind(sockfd, (struct sockaddr*)&serverAddress, sizeof(serverAddress));
-    if (result == SOCKET_ERROR) {
-        printf("Bind failed: %ld\n", WSAGetLastError());
-        closesocket(sockfd);
-        WSACleanup();
+    if (bind(sockfd, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) == -1) {
+        perror("Bind failed");
+        close(sockfd);
         return 1;
     }
 
@@ -72,12 +60,12 @@ int main() {
     // Main server loop to handle incoming requests
     while (true) {
         struct sockaddr_in clientAddress;
-        int clientAddressSize = sizeof(clientAddress);
+        socklen_t clientAddressSize = sizeof(clientAddress);
         char buffer[BUFFER_SIZE];
 
         int bytesReceived = recvfrom(sockfd, buffer, BUFFER_SIZE - 1, 0, (struct sockaddr*)&clientAddress, &clientAddressSize);
-        if (bytesReceived == SOCKET_ERROR) {
-            printf("recvfrom failed: %ld\n", WSAGetLastError());
+        if (bytesReceived == -1) {
+            perror("recvfrom failed");
             continue;
         }
 
@@ -94,15 +82,14 @@ int main() {
     }
 
     // Cleanup
-    closesocket(sockfd);
-    WSACleanup();
+    close(sockfd);
     return 0;
 }
 
 // Function to handle client requests in a separate thread
 void* handleClientRequest(void *arg) {
     ClientRequest *clientRequest = (ClientRequest *)arg;
-    SOCKET sockfd = clientRequest->sockfd;
+    int sockfd = clientRequest->sockfd;
     struct sockaddr_in clientAddress = clientRequest->clientAddress;
     char *buffer = clientRequest->buffer;
 
@@ -137,13 +124,13 @@ void* handleClientRequest(void *arg) {
     return NULL;
 }
 
-void sendResponse(SOCKET sockfd, struct sockaddr_in *clientAddress, char *response) {
+void sendResponse(int sockfd, struct sockaddr_in *clientAddress, char *response) {
     int clientAddressSize = sizeof(*clientAddress);
     sendto(sockfd, response, strlen(response), 0, (struct sockaddr*)clientAddress, clientAddressSize);
 }
 
 // Display catalog to the client
-void displayCatalog(int M, int X, int Z, SOCKET sockfd, struct sockaddr_in *clientAddress) {
+void displayCatalog(int M, int X, int Z, int sockfd, struct sockaddr_in *clientAddress) {
     printf("\n Display Catalog Requested...\n");
     // Open the books.txt file
     FILE *file = fopen("books.txt", "r");

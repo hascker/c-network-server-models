@@ -1,12 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
+#include <unistd.h>
+#include <arpa/inet.h>
 #include <pthread.h>
 #include <stdbool.h>
 #include <ctype.h>
-
-#pragma comment(lib, "ws2_32.lib")
 
 #define MAX_BOOKS 100
 #define BUFFER_SIZE 4096
@@ -22,32 +21,23 @@ Order orders[MAX_BOOKS];
 int orderCount = 0;
 
 typedef struct {
-    SOCKET sockfd;
+    int sockfd;
     char buffer[BUFFER_SIZE];
 } ClientRequest;
 
 // Function declarations
-void displayCatalog(int M, int X, int Z, SOCKET sockfd);
+void displayCatalog(int M, int X, int Z, int sockfd);
 char* searchBook(const char *string);
 char* orderBook(const char *title, const char *isbn, int n);
 char* payForBook(int orderno, float amount);
 void* handleClientRequest(void *arg);
-void sendResponse(SOCKET sockfd, char *response);
+void sendResponse(int sockfd, char *response);
 
 int main() {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0) {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
-
     // Create a socket
-    SOCKET listenfd = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (listenfd == INVALID_SOCKET) {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+    int listenfd = socket(AF_INET, SOCK_STREAM, 0);
+    if (listenfd == -1) {
+        perror("Failed to create socket");
         return 1;
     }
 
@@ -58,19 +48,16 @@ int main() {
     serverAddress.sin_port = htons(2000); // Server port
 
     // Bind the socket
-    result = bind(listenfd, (struct sockaddr*)&serverAddress, sizeof(serverAddress));
-    if (result == SOCKET_ERROR) {
-        printf("Bind failed: %ld\n", WSAGetLastError());
-        closesocket(listenfd);
-        WSACleanup();
+    if (bind(listenfd, (struct sockaddr*)&serverAddress, sizeof(serverAddress)) == -1) {
+        perror("Bind failed");
+        close(listenfd);
         return 1;
     }
 
     // Listen for incoming connections
-    if (listen(listenfd, SOMAXCONN) == SOCKET_ERROR) {
-        printf("Listen failed: %ld\n", WSAGetLastError());
-        closesocket(listenfd);
-        WSACleanup();
+    if (listen(listenfd, SOMAXCONN) == -1) {
+        perror("Listen failed");
+        close(listenfd);
         return 1;
     }
 
@@ -79,10 +66,10 @@ int main() {
     // Main server loop to handle incoming connections
     while (true) {
         struct sockaddr_in clientAddress;
-        int clientAddressSize = sizeof(clientAddress);
-        SOCKET clientfd = accept(listenfd, (struct sockaddr*)&clientAddress, &clientAddressSize);
-        if (clientfd == INVALID_SOCKET) {
-            printf("Accept failed: %ld\n", WSAGetLastError());
+        socklen_t clientAddressSize = sizeof(clientAddress);
+        int clientfd = accept(listenfd, (struct sockaddr*)&clientAddress, &clientAddressSize);
+        if (clientfd == -1) {
+            perror("Accept failed");
             continue;
         }
 
@@ -97,15 +84,14 @@ int main() {
     }
 
     // Cleanup
-    closesocket(listenfd);
-    WSACleanup();
+    close(listenfd);
     return 0;
 }
 
 // Function to handle client requests in a separate thread
 void* handleClientRequest(void *arg) {
     ClientRequest *clientRequest = (ClientRequest *)arg;
-    SOCKET sockfd = clientRequest->sockfd;
+    int sockfd = clientRequest->sockfd;
     char buffer[BUFFER_SIZE];
     int bytesRead;
 
@@ -141,17 +127,17 @@ void* handleClientRequest(void *arg) {
     }
 
     printf("Client disconnected.\n");
-    closesocket(sockfd);
+    close(sockfd);
     free(clientRequest);
     return NULL;
 }
 
-void sendResponse(SOCKET sockfd, char *response) {
+void sendResponse(int sockfd, char *response) {
     send(sockfd, response, strlen(response), 0);
 }
 
 // Display catalog to the client
-void displayCatalog(int M, int X, int Z, SOCKET sockfd) {
+void displayCatalog(int M, int X, int Z, int sockfd) {
     printf("\n Display Catalog Requested...\n");
     // Open the books.txt file
     FILE *file = fopen("books.txt", "r");
