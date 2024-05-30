@@ -2,22 +2,22 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
-#include <unistd.h> // for close()
+#include <unistd.h>
 #include <arpa/inet.h>
 #include <sys/socket.h>
 
 #define MAX_BUFFER_SIZE 4096
 
 // Function prototypes
-void displayCatalog(int socketFD, int M, int X, int Z, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
-void searchForItem(int socketFD, const char *query, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
-void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
-void payForItem(int socketFD, int orderNo, float amount, struct sockaddr_in serverAddress, socklen_t serverAddressSize);
+void displayCatalog(int socketFD, int M, int X, int Z);
+void searchForItem(int socketFD, const char *query);
+void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity);
+void payForItem(int socketFD, int orderNo, float amount);
 
 int main()
 {
     // Create a socket
-    int clientSocketFD = socket(AF_INET, SOCK_DGRAM, 0);
+    int clientSocketFD = socket(AF_INET, SOCK_STREAM, 0);
     if (clientSocketFD < 0)
     {
         perror("Failed to create socket");
@@ -30,6 +30,14 @@ int main()
     serverAddress.sin_family = AF_INET;
     serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5");
     serverAddress.sin_port = htons(2000);
+
+    // Connect to the server
+    if (connect(clientSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress)) < 0)
+    {
+        perror("Connection failed");
+        close(clientSocketFD);
+        return 1;
+    }
 
     // User input variables
     char choice;
@@ -57,13 +65,13 @@ int main()
         case '1':
             printf("Enter M (max books), X (start book no), Z (end book no): ");
             scanf("%d %d %d", &M, &X, &Z);
-            displayCatalog(clientSocketFD, M, X, Z, serverAddress, sizeof(serverAddress));
+            displayCatalog(clientSocketFD, M, X, Z);
             break;
         // Search for book option
         case '2':
             printf("Enter Title or ISBN: ");
             scanf(" %[^\n]%*c", string);
-            searchForItem(clientSocketFD, string, serverAddress, sizeof(serverAddress));
+            searchForItem(clientSocketFD, string);
             break;
         // Order book option
         case '3':
@@ -73,7 +81,7 @@ int main()
             scanf("%s", isbn);
             printf("Enter quantity: ");
             scanf("%d", &n);
-            purchaseItem(clientSocketFD, title, isbn, n, serverAddress, sizeof(serverAddress));
+            purchaseItem(clientSocketFD, title, isbn, n);
             break;
         // Pay for book option
         case '4':
@@ -81,7 +89,7 @@ int main()
             scanf("%d", &orderNo);
             printf("Enter Amount: ");
             scanf("%f", &amount);
-            payForItem(clientSocketFD, orderNo, amount, serverAddress, sizeof(serverAddress));
+            payForItem(clientSocketFD, orderNo, amount);
             break;
         // Exit option
         case '5':
@@ -100,14 +108,14 @@ int main()
 }
 
 // Send a request to display the catalog and print the result
-void displayCatalog(int socketFD, int M, int X, int Z, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
+void displayCatalog(int socketFD, int M, int X, int Z)
 {
     char request[512];
     snprintf(request, sizeof(request), "DisplayCatalog:%d,%d,%d", M, X, Z);
-    sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
+    send(socketFD, request, strlen(request), 0);
 
     char buffer[MAX_BUFFER_SIZE];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
     if (bytesReceived < 0)
     {
         perror("Receive failed");
@@ -119,14 +127,14 @@ void displayCatalog(int socketFD, int M, int X, int Z, struct sockaddr_in server
 }
 
 // Send a search query to the server and print the result
-void searchForItem(int socketFD, const char *query, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
+void searchForItem(int socketFD, const char *query)
 {
     char request[512];
     snprintf(request, sizeof(request), "SearchForItem:%s", query);
-    sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
+    send(socketFD, request, strlen(request), 0);
 
     char buffer[MAX_BUFFER_SIZE];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
     if (bytesReceived < 0)
     {
         perror("Receive failed");
@@ -138,14 +146,14 @@ void searchForItem(int socketFD, const char *query, struct sockaddr_in serverAdd
 }
 
 // Send a purchase request to the server and print the result
-void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
+void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity)
 {
     char request[512];
     snprintf(request, sizeof(request), "PurchaseItem:%s,%s,%d", title, isbn, quantity);
-    sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
+    send(socketFD, request, strlen(request), 0);
 
     char buffer[MAX_BUFFER_SIZE];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
     if (bytesReceived < 0)
     {
         perror("Receive failed");
@@ -157,14 +165,14 @@ void purchaseItem(int socketFD, const char *title, const char *isbn, int quantit
 }
 
 // Send a payment request to the server and print the result
-void payForItem(int socketFD, int orderNo, float amount, struct sockaddr_in serverAddress, socklen_t serverAddressSize)
+void payForItem(int socketFD, int orderNo, float amount)
 {
     char request[512];
     snprintf(request, sizeof(request), "PayForItem:%d,%f", orderNo, amount);
-    sendto(socketFD, request, strlen(request), 0, (struct sockaddr *)&serverAddress, serverAddressSize);
+    send(socketFD, request, strlen(request), 0);
 
     char buffer[MAX_BUFFER_SIZE];
-    int bytesReceived = recvfrom(socketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&serverAddress, &serverAddressSize);
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
     if (bytesReceived < 0)
     {
         perror("Receive failed");
