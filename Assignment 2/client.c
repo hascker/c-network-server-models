@@ -1,31 +1,22 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
 #include <stdbool.h>
-
-#pragma comment(lib, "ws2_32.lib")
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
 
 // Function prototypes
-void displayCatalog(SOCKET socketFD, int M, int X, int Z);
-void searchForItem(SOCKET socketFD, const char *query);
-void purchaseItem(SOCKET socketFD, const char *title, const char *isbn, int quantity);
-void payForItem(SOCKET socketFD, int orderNo, float amount);
+void displayCatalog(int socketFD, int M, int X, int Z);
+void searchForItem(int socketFD, const char *query);
+void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity);
+void payForItem(int socketFD, int orderNo, float amount);
 
 int main() {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0) {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
-
     // Create a socket
-    SOCKET clientSocketFD = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (clientSocketFD == INVALID_SOCKET) {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+    int clientSocketFD = socket(AF_INET, SOCK_STREAM, 0);
+    if (clientSocketFD == -1) {
+        perror("Failed to create socket");
         return 1;
     }
 
@@ -36,11 +27,10 @@ int main() {
     serverAddress.sin_port = htons(2000);
 
     // Connect to the server
-    result = connect(clientSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress));
-    if (result == SOCKET_ERROR) {
-        printf("Connect failed: %ld\n", WSAGetLastError());
-        closesocket(clientSocketFD);
-        WSACleanup();
+    int result = connect(clientSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress));
+    if (result == -1) {
+        perror("Connect failed");
+        close(clientSocketFD);
         return 1;
     }
 
@@ -97,8 +87,7 @@ int main() {
             // Exit option
             case '5':
                 printf("Exiting the application.\n");
-                closesocket(clientSocketFD);
-                WSACleanup();
+                close(clientSocketFD);
                 return 0;
             // Invalid choice
             default:
@@ -107,21 +96,20 @@ int main() {
     }
 
     // Clean up and exit
-    closesocket(clientSocketFD);
-    WSACleanup();
+    close(clientSocketFD);
     return 0;
 }
 
 // Send a request to display the catalog and print the result
-void displayCatalog(SOCKET socketFD, int M, int X, int Z) {
+void displayCatalog(int socketFD, int M, int X, int Z) {
     char request[512];
     snprintf(request, sizeof(request), "DisplayCatalog:%d,%d,%d", M, X, Z);
     send(socketFD, request, strlen(request), 0);
 
     char buffer[4096];
-    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
-    if (bytesReceived == SOCKET_ERROR) {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer) - 1, 0);
+    if (bytesReceived == -1) {
+        perror("Receive failed");
         return;
     }
 
@@ -130,15 +118,15 @@ void displayCatalog(SOCKET socketFD, int M, int X, int Z) {
 }
 
 // Send a search query to the server and print the result
-void searchForItem(SOCKET socketFD, const char *query) {
+void searchForItem(int socketFD, const char *query) {
     char request[512];
     snprintf(request, sizeof(request), "SearchForItem:%s", query);
     send(socketFD, request, strlen(request), 0);
 
     char buffer[4096];
-    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
-    if (bytesReceived == SOCKET_ERROR) {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer) - 1, 0);
+    if (bytesReceived == -1) {
+        perror("Receive failed");
         return;
     }
 
@@ -147,15 +135,15 @@ void searchForItem(SOCKET socketFD, const char *query) {
 }
 
 // Send a purchase request to the server and print the result
-void purchaseItem(SOCKET socketFD, const char *title, const char *isbn, int quantity) {
+void purchaseItem(int socketFD, const char *title, const char *isbn, int quantity) {
     char request[512];
     snprintf(request, sizeof(request), "PurchaseItem:%s,%s,%d", title, isbn, quantity);
     send(socketFD, request, strlen(request), 0);
 
     char buffer[4096];
-    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
-    if (bytesReceived == SOCKET_ERROR) {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer) - 1, 0);
+    if (bytesReceived == -1) {
+        perror("Receive failed");
         return;
     }
 
@@ -164,15 +152,15 @@ void purchaseItem(SOCKET socketFD, const char *title, const char *isbn, int quan
 }
 
 // Send a payment request to the server and print the result
-void payForItem(SOCKET socketFD, int orderNo, float amount) {
+void payForItem(int socketFD, int orderNo, float amount) {
     char request[512];
     snprintf(request, sizeof(request), "PayForItem:%d,%f", orderNo, amount);
     send(socketFD, request, strlen(request), 0);
 
     char buffer[4096];
-    int bytesReceived = recv(socketFD, buffer, sizeof(buffer), 0);
-    if (bytesReceived == SOCKET_ERROR) {
-        printf("Receive failed: %ld\n", WSAGetLastError());
+    int bytesReceived = recv(socketFD, buffer, sizeof(buffer) - 1, 0);
+    if (bytesReceived == -1) {
+        perror("Receive failed");
         return;
     }
 
