@@ -3,9 +3,9 @@
 #include <stdbool.h>
 #include <string.h>
 #include <ctype.h>
-#include <winsock2.h>
-
-#pragma comment(lib, "ws2_32.lib")
+#include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
 
 #define MAX_BOOKS 100
 #define BUFFER_SIZE 4096
@@ -29,21 +29,11 @@ char *payForBook(int orderno, float amount);
 
 int main()
 {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0)
-    {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
-
     // Create a socket
-    SOCKET serverSocketFD = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (serverSocketFD == INVALID_SOCKET)
+    int serverSocketFD = socket(AF_INET, SOCK_DGRAM, 0);
+    if (serverSocketFD < 0)
     {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+        perror("Failed to create socket");
         return 1;
     }
 
@@ -54,12 +44,10 @@ int main()
     serverAddress.sin_port = htons(2000);
 
     // Bind the socket
-    result = bind(serverSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress));
-    if (result == SOCKET_ERROR)
+    if (bind(serverSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress)) < 0)
     {
-        printf("Bind failed: %ld\n", WSAGetLastError());
-        closesocket(serverSocketFD);
-        WSACleanup();
+        perror("Bind failed");
+        close(serverSocketFD);
         return 1;
     }
 
@@ -69,15 +57,15 @@ int main()
     while (true)
     {
         struct sockaddr_in clientAddress;
-        int clientAddressSize = sizeof(clientAddress);
+        socklen_t clientAddressSize = sizeof(clientAddress);
         char buffer[BUFFER_SIZE];
         char response[BUFFER_SIZE];
 
         // Receive a request from the client
         int bytesReceived = recvfrom(serverSocketFD, buffer, BUFFER_SIZE - 1, 0, (struct sockaddr *)&clientAddress, &clientAddressSize);
-        if (bytesReceived == SOCKET_ERROR)
+        if (bytesReceived < 0)
         {
-            printf("recvfrom failed: %ld\n", WSAGetLastError());
+            perror("recvfrom failed");
             continue;
         }
 
@@ -123,9 +111,9 @@ int main()
 
         // Send the response back to the client
         int bytesSent = sendto(serverSocketFD, response, strlen(response), 0, (struct sockaddr *)&clientAddress, clientAddressSize);
-        if (bytesSent == SOCKET_ERROR)
+        if (bytesSent < 0)
         {
-            printf("sendto failed: %ld\n", WSAGetLastError());
+            perror("sendto failed");
         }
         else
         {
@@ -134,8 +122,7 @@ int main()
     }
 
     // Clean up and exit
-    closesocket(serverSocketFD);
-    WSACleanup();
+    close(serverSocketFD);
     return 0;
 }
 

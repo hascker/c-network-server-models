@@ -3,9 +3,10 @@
 #include <stdbool.h>
 #include <string.h>
 #include <ctype.h>
-#include <winsock2.h>
-
-#pragma comment(lib, "ws2_32.lib")
+#include <unistd.h>     // For close()
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 #define MAX_BOOKS 100
 
@@ -21,82 +22,77 @@ Order orders[MAX_BOOKS];
 int orderCount = 0;
 
 // Function declarations
-void displayCatalog(int M, int X, int Z, struct sockaddr_in clientAddress, int clientAddressSize, SOCKET serverSocket);
+void displayCatalog(int M, int X, int Z, int clientSocket);
 char *searchBook(const char *string);
 char *orderBook(const char *title, const char *isbn, int n);
 char *payForBook(int orderno, float amount);
+void handleClientRequest(int clientSocket);
 
 int main()
 {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0)
-    {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
+    int serverSocketFD, clientSocket;
+    struct sockaddr_in serverAddress, clientAddress;
+    socklen_t clientAddressSize;
 
     // Create a socket
-    SOCKET serverSocketFD = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (serverSocketFD == INVALID_SOCKET)
+    serverSocketFD = socket(AF_INET, SOCK_STREAM, 0);
+    if (serverSocketFD < 0)
     {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+        perror("Failed to create socket");
         return 1;
     }
 
     // Set up server address
-    struct sockaddr_in serverAddress;
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5"); // Server IP address
+    serverAddress.sin_addr.s_addr = INADDR_ANY;
     serverAddress.sin_port = htons(2000);              // Set the port to 2000
 
     // Bind the socket
-    result = bind(serverSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress));
-    if (result == SOCKET_ERROR)
+    if (bind(serverSocketFD, (struct sockaddr *)&serverAddress, sizeof(serverAddress)) < 0)
     {
-        printf("Bind failed: %ld\n", WSAGetLastError());
-        closesocket(serverSocketFD);
-        WSACleanup();
+        perror("Bind failed");
+        close(serverSocketFD);
         return 1;
     }
 
     printf("Server is listening on port 2000...\n");
 
+    // Listen for incoming connections
+    if (listen(serverSocketFD, 5) < 0)// allowing up to 5 pending connections.
+    {
+        perror("Listen failed");
+        close(serverSocketFD);
+        return 1;
+    }
+
     // Accept and handle client requests
     while (true)
     {
-        struct sockaddr_in clientAddress;
-        int clientAddressSize = sizeof(clientAddress);
-        char buffer[1024];
-        int bytesReceived = recvfrom(serverSocketFD, buffer, sizeof(buffer), 0, (struct sockaddr *)&clientAddress, &clientAddressSize);
-        if (bytesReceived == SOCKET_ERROR)
+        clientAddressSize = sizeof(clientAddress);
+        clientSocket = accept(serverSocketFD, (struct sockaddr *)&clientAddress, &clientAddressSize);
+        if (clientSocket < 0)
         {
-            printf("Receive failed: %ld\n", WSAGetLastError());
+            perror("Accept failed");
             continue;
         }
 
-        buffer[bytesReceived] = '\0';
+        printf("Client connected from %s:%d\n", inet_ntoa(clientAddress.sin_addr), ntohs(clientAddress.sin_port));
 
-        // Process client requests
-        if (strncmp(buffer, "DisplayCatalog:", strlen("DisplayCatalog:")) == 0)
-        {
-            int M, X, Z;
-            sscanf(buffer + strlen("DisplayCatalog:"), "%d,%d,%d", &M, &X, &Z);
-            displayCatalog(M, X, Z, clientAddress, clientAddressSize, serverSocketFD);
-        }
-        // Handle other request types similarly...
+        // Handle client request
+        handleClientRequest(clientSocket);
+
+        // Close the client socket
+        close(clientSocket);
+        printf("Client disconnected\n");
     }
 
-    // Close the server socket and cleanup Winsock
-    closesocket(serverSocketFD);
-    WSACleanup();
+    // Close the server socket
+    close(serverSocketFD);
     return 0;
 }
 
 // Display catalog to the client
-void displayCatalog(int M, int X, int Z, struct sockaddr_in clientAddress, int clientAddressSize, SOCKET serverSocket)
+void displayCatalog(int M, int X, int Z, int clientSocket)
 {
     printf("\n Display Catalog Requested...\n");
     // Open the books.txt file
@@ -104,7 +100,7 @@ void displayCatalog(int M, int X, int Z, struct sockaddr_in clientAddress, int c
     if (file == NULL)
     {
         char *errorMsg = "Failed to open file.\n";
-        sendto(serverSocket, errorMsg, strlen(errorMsg), 0, (struct sockaddr *)&clientAddress, clientAddressSize);
+        send(clientSocket, errorMsg, strlen(errorMsg), 0);
         return;
     }
 
@@ -310,7 +306,7 @@ char *payForBook(int orderno, float amount)
                 return strdup("Memory allocation failed.");
             }
             // Format the payment success message
-            snprintf(message, 1024, "Payment successful for Order No: %d.\nAmount: $%.2f.\nShipment will take place in 2 days. Expected arrival in 7 days.",
+                        snprintf(message, 1024, "Payment successful for Order No: %d.\nAmount: $%.2f.\nShipment will take place in 2 days. Expected arrival in 7 days.",
                      orderno, amount);
             return message;
         }
@@ -319,7 +315,7 @@ char *payForBook(int orderno, float amount)
 }
 
 // Handle client requests
-void handleClientRequest(SOCKET clientSocket)
+void handleClientRequest(int clientSocket)
 {
     char buffer[1024];
     int bytesReceived;
@@ -328,9 +324,9 @@ void handleClientRequest(SOCKET clientSocket)
     {
         // Receive data from the client
         bytesReceived = recv(clientSocket, buffer, sizeof(buffer), 0);
-        if (bytesReceived == SOCKET_ERROR)
+        if (bytesReceived == -1)
         {
-            printf("Receive failed: %ld\n", WSAGetLastError());
+            perror("Receive failed");
             break;
         }
         else if (bytesReceived == 0)
@@ -372,7 +368,7 @@ void handleClientRequest(SOCKET clientSocket)
             sscanf(buffer + strlen("PayForItem:"), "%d,%f", &orderNo, &amount);
             char *result = payForBook(orderNo, amount);
             send(clientSocket, result, strlen(result), 0);
-            printf("Payment Staus Returned\n");
+            printf("Payment Status Returned\n");
             free(result);
         }
         else
@@ -382,3 +378,4 @@ void handleClientRequest(SOCKET clientSocket)
         }
     }
 }
+
