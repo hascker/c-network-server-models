@@ -1,39 +1,32 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <winsock2.h>
-
-#pragma comment(lib, "ws2_32.lib")
+#include <unistd.h>     // For close()
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 
 #define BUFFER_SIZE 4096
 
 void displayMenu();
-void sendRequest(SOCKET sockfd, struct sockaddr_in *serverAddress, char *request, char *response);
+void sendRequest(int sockfd, struct sockaddr_in *serverAddress, char *request, char *response);
 
 int main()
 {
-    // Initialize Winsock
-    WSADATA wsaData;
-    int result = WSAStartup(MAKEWORD(2, 2), &wsaData);
-    if (result != 0)
-    {
-        printf("WSAStartup failed: %d\n", result);
-        return 1;
-    }
+    int sockfd;
+    struct sockaddr_in serverAddress;
 
     // Create a socket
-    SOCKET sockfd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-    if (sockfd == INVALID_SOCKET)
+    sockfd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    if (sockfd < 0)
     {
-        printf("Failed to create socket: %ld\n", WSAGetLastError());
-        WSACleanup();
+        perror("Failed to create socket");
         return 1;
     }
 
     // Set up server address
-    struct sockaddr_in serverAddress;
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5"); // Change to server's IP address if different
+    inet_aton("192.168.100.5", &serverAddress.sin_addr); // Change IP address if necessary
     serverAddress.sin_port = htons(2000);
 
     char request[BUFFER_SIZE];
@@ -103,8 +96,7 @@ int main()
         }
         case 5:
             printf("Exiting...\n");
-            closesocket(sockfd);
-            WSACleanup();
+            close(sockfd);
             return 0;
         default:
             printf("Invalid choice. Please try again.\n");
@@ -113,8 +105,7 @@ int main()
     }
 
     // Clean up and exit
-    closesocket(sockfd);
-    WSACleanup();
+    close(sockfd);
     return 0;
 }
 
@@ -128,23 +119,23 @@ void displayMenu()
     printf("5. Exit\n");
 }
 
-void sendRequest(SOCKET sockfd, struct sockaddr_in *serverAddress, char *request, char *response)
+void sendRequest(int sockfd, struct sockaddr_in *serverAddress, char *request, char *response)
 {
-    int serverAddressSize = sizeof(*serverAddress);
+    socklen_t serverAddressSize = sizeof(*serverAddress);
 
     // Send the request to the server
     int bytesSent = sendto(sockfd, request, strlen(request), 0, (struct sockaddr *)serverAddress, serverAddressSize);
-    if (bytesSent == SOCKET_ERROR)
+    if (bytesSent < 0)
     {
-        printf("sendto failed: %ld\n", WSAGetLastError());
+        perror("sendto failed");
         return;
     }
 
     // Receive the response from the server
     int bytesReceived = recvfrom(sockfd, response, BUFFER_SIZE - 1, 0, (struct sockaddr *)serverAddress, &serverAddressSize);
-    if (bytesReceived == SOCKET_ERROR)
+    if (bytesReceived < 0)
     {
-        printf("recvfrom failed: %ld\n", WSAGetLastError());
+        perror("recvfrom failed");
         return;
     }
 
