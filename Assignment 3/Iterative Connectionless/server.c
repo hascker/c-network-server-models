@@ -40,7 +40,7 @@ int main()
     // Set up server address
     struct sockaddr_in serverAddress;
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5"); // Server IP address
+    serverAddress.sin_addr.s_addr = inet_addr("192.168.0.35"); // Server IP address
     serverAddress.sin_port = htons(2000);
 
     // Bind the socket
@@ -117,7 +117,7 @@ int main()
         }
         else
         {
-            printf("Sent response: %s\n", response);
+            printf("Sent response:\n");
         }
     }
 

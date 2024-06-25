@@ -44,7 +44,7 @@ int main()
 
     // Set up server address
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_addr.s_addr = INADDR_ANY;
+    serverAddress.sin_addr.s_addr = inet_addr("192.168.0.33");
     serverAddress.sin_port = htons(2000);              // Set the port to 2000
 
     // Bind the socket

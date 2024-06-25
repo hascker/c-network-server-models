@@ -26,7 +26,7 @@ int main()
 
     // Set up server address
     serverAddress.sin_family = AF_INET;
-    inet_aton("192.168.100.5", &serverAddress.sin_addr); // Change IP address if necessary
+    inet_aton("41.212.93.253", &serverAddress.sin_addr); // Change IP address if necessary
     serverAddress.sin_port = htons(2000);
 
     char request[BUFFER_SIZE];

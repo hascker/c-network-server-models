@@ -45,7 +45,7 @@ int main() {
     // Set up server address
     struct sockaddr_in serverAddress;
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5"); // Server IP address
+    serverAddress.sin_addr.s_addr = inet_addr("192.168.0.33"); // Server IP address
     serverAddress.sin_port = htons(2000); // Server port
 
     // Bind the socket

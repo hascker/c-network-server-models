@@ -28,7 +28,7 @@ int main()
     struct sockaddr_in serverAddress;
     memset(&serverAddress, 0, sizeof(serverAddress));
     serverAddress.sin_family = AF_INET;
-    serverAddress.sin_addr.s_addr = inet_addr("192.168.100.5");
+    serverAddress.sin_addr.s_addr = inet_addr("41.90.66.195");
     serverAddress.sin_port = htons(2000);
 
     // Connect to the server
